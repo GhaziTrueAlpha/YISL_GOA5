@@ -1,0 +1,2094 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8" />
+    <title>VR Chemistry Lab Simulator (MVP)</title>
+    <!-- A-Frame 1.7.1 -->
+    <script src="https://aframe.io/releases/1.7.1/aframe.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #0d1117;
+        }
+
+        #intro-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(135deg, rgba(13, 17, 23, 0.95), rgba(22, 30, 43, 0.98));
+            color: #ffffff;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            text-align: center;
+            transition: opacity 0.5s ease;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.05);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 16px;
+            padding: 40px;
+            max-width: 600px;
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+        }
+
+        h1 {
+            font-size: 2.5rem;
+            margin-top: 0;
+            background: linear-gradient(45deg, #33ccff, #80ff80);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 1px;
+        }
+
+        p {
+            font-size: 1.1rem;
+            line-height: 1.6;
+            color: #c9d1d9;
+        }
+
+        .controls-list {
+            text-align: left;
+            margin: 25px 0;
+            padding-left: 20px;
+            color: #8b949e;
+        }
+
+        .controls-list li {
+            margin-bottom: 10px;
+            font-size: 0.95rem;
+        }
+
+        .btn-start {
+            background: linear-gradient(45deg, #0052cc, #00a3c4);
+            border: none;
+            color: white;
+            padding: 14px 35px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0, 82, 204, 0.4);
+            transition: all 0.3s ease;
+        }
+
+        .btn-start:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 163, 196, 0.6);
+        }
+
+        /* VR Instructions Overlay HUD */
+        #hud-container {
+            display: none;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Desktop Start Overlay -->
+    <div id="intro-overlay">
+        <div class="glass-panel">
+            <h1>VR CHEMISTRY LAB</h1>
+            <p>An interactive virtual reality laboratory for chemical reactions.</p>
+
+            <div style="font-weight: bold; margin-top: 15px; color: #58a6ff;">CONTROL GUIDE:</div>
+            <ul class="controls-list">
+                <li><strong>Movement:</strong> WASD Keys / Arrow Keys (Desktop) | Thumbsticks (VR)</li>
+                <li><strong>Look Around:</strong> Move Mouse (Desktop) | Look Around (VR)</li>
+                <li><strong>Grab Glassware:</strong> Left Click (Desktop) | Grip / Trigger Buttons (VR)</li>
+                <li><strong>Tilt to Pour:</strong> Press Q (Tilt Left) or E (Tilt Right) | Rotate Hand Controllers (VR)
+                </li>
+                <li><strong>Adjust Grab Distance:</strong> Scroll Mouse Wheel (Desktop)</li>
+                <li><strong>Pipette/Dropper Trigger:</strong> Press Space (Desktop) | Trigger / A Button (VR)</li>
+                <li><strong>Drop Glassware:</strong> Press F (Desktop) | Release Grip/Trigger (VR)</li>
+                <li><strong>Faucet Tap / UI Buttons:</strong> Click directly with cursor (Desktop) | Use laser pointer
+                    pointer click (VR)</li>
+            </ul>
+
+            <button class="btn-start" onclick="enterLab()">ENTER LABORATORY</button>
+        </div>
+    </div>
+
+    <!-- A-Frame VR Scene -->
+    <a-scene renderer="antialias: true; colorManagement: true;" particle-updater>
+
+        <!-- Asset Manager -->
+        <a-assets>
+            <!-- No heavy external assets, procedural materials used below -->
+        </a-assets>
+
+        <!-- Ambient & Spot Lights -->
+        <a-light type="ambient" intensity="0.55" color="#b3e6ff"></a-light>
+        <a-light type="directional" intensity="0.75" position="1.5 4.5 1.0" target="#main-table"
+            castShadow="true"></a-light>
+
+        <!-- Sky Grid -->
+        <a-sky color="#0a0c10"></a-sky>
+
+        <!-- Laboratory Room Environment -->
+        <!-- Floor -->
+        <a-plane id="floor" rotation="-90 0 0" width="10" height="10" color="#161b22"
+            material="roughness: 0.8; metalness: 0.1"></a-plane>
+
+        <!-- Floor Grid lines for VR orientation -->
+        <a-grid width="10" height="10" columns="10" rows="10" color="#21262d" position="0 0.005 0"></a-grid>
+
+        <!-- Walls -->
+        <!-- Back Wall (Whiteboard panel hangs here) -->
+        <a-plane position="0 1.75 -2.0" width="10" height="3.5" color="#0d1117" material="roughness: 0.9"></a-plane>
+        <!-- Left Wall -->
+        <a-plane position="-3.0 1.75 0" rotation="0 90 0" width="6" height="3.5" color="#0f141c"></a-plane>
+        <!-- Right Wall -->
+        <a-plane position="3.0 1.75 0" rotation="0 -90 0" width="6" height="3.5" color="#0f141c"></a-plane>
+
+        <!-- Safety Posters on Wall -->
+        <a-box position="-2.2 1.8 -1.98" width="1.1" height="0.8" depth="0.01" color="#1f242c"
+            material="roughness: 0.8">
+            <a-text value="LAB SAFETY GUIDE" color="#ff4d4d" align="center" width="2.0" position="0 0.3 0.01"></a-text>
+            <a-text
+                value="1. Wear protective VR googles.\n2. Dispose chemicals in WASTE bin.\n3. Do not cause explosions.\n4. Clean glassware at sink tap."
+                color="#ffffff" align="left" width="1.3" position="-0.48 0.05 0.01"></a-text>
+        </a-box>
+
+        <!-- Periodic Table Poster -->
+        <a-box position="2.2 1.8 -1.98" width="1.1" height="0.8" depth="0.01" color="#1f242c">
+            <a-text value="PERIODIC TABLE" color="#58a6ff" align="center" width="2.0" position="0 0.3 0.01"></a-text>
+            <a-text
+                value="H                           He\nLi Be       B  C  N  O  F  Ne\nNa Mg       Al Si P  S  Cl Ar\nK  Ca       Ga Ge As Se Br Kr"
+                color="#ffffff" align="center" font="monospace" width="1.3" position="0 0 0.01"></a-text>
+        </a-box>
+
+        <!-- Dynamic Whiteboard Monitor Dashboard -->
+        <a-box position="0 1.85 -1.97" width="2.4" height="1.2" depth="0.02" color="#000d1a" material="roughness: 0.2">
+            <!-- Neon Border Glow effect -->
+            <a-box position="0 0.61 0" width="2.42" height="0.02" depth="0.03" color="#33ccff"
+                material="shader: flat"></a-box>
+            <a-box position="0 -0.61 0" width="2.42" height="0.02" depth="0.03" color="#33ccff"
+                material="shader: flat"></a-box>
+            <a-box position="-1.21 0 0" width="0.02" height="1.24" depth="0.03" color="#33ccff"
+                material="shader: flat"></a-box>
+            <a-box position="1.21 0 0" width="0.02" height="1.24" depth="0.03" color="#33ccff"
+                material="shader: flat"></a-box>
+
+            <!-- Dashboard Left Screen: Chemical Analyzer HUD -->
+            <a-text id="hud-title" value="CHEMICAL ANALYZER HUD" color="#ffcc00" align="center" width="2.2"
+                position="-0.55 0.45 0.011"></a-text>
+            <a-text id="hud-contents"
+                value="Point at or hold any container\nto analyze its chemical contents,\ntemperature, and pH levels."
+                color="#cccccc" align="left" width="1.8" position="-1.1 0.1 0.011"></a-text>
+            <a-text id="hud-temp" value="Temperature: -- oC" color="#cccccc" align="left" width="1.8"
+                position="-1.1 -0.32 0.011"></a-text>
+            <a-text id="hud-ph" value="Solution pH: --" color="#cccccc" align="left" width="1.8"
+                position="-1.1 -0.45 0.011"></a-text>
+
+            <!-- Screen Divider -->
+            <a-box position="0 0 0.01" width="0.01" height="1.1" depth="0.01" color="#21262d"></a-box>
+
+            <!-- Dashboard Right Screen: Tutorial Experiment Guide -->
+            <a-text value="LAB TUTORIAL GUIDE" color="#58a6ff" align="center" width="2.2"
+                position="0.55 0.45 0.011"></a-text>
+            <a-text id="hud-guide"
+                value="1. Acid-Base Neutralization\n[ ] Grab HCl &amp; NaOH bottles.\n[ ] Pour HCl into empty Beaker.\n[ ] Pour NaOH into the Beaker.\n[ ] Observe steam and heat rise."
+                color="#ffffff" align="left" width="1.8" position="0.1 0.05 0.011"></a-text>
+        </a-box>
+
+        <!-- Main Laboratory Workbench (Table) -->
+        <a-box id="main-table" position="0 0.4 -1.25" width="2.3" height="0.8" depth="0.85" color="#1a202c"
+            material="roughness: 0.3; metalness: 0.2">
+            <!-- Table legs -->
+            <a-cylinder position="-1.05 -0.4 -0.35" radius="0.03" height="0.8" color="#0d1117"></a-cylinder>
+            <a-cylinder position="1.05 -0.4 -0.35" radius="0.03" height="0.8" color="#0d1117"></a-cylinder>
+            <a-cylinder position="-1.05 -0.4 0.35" radius="0.03" height="0.8" color="#0d1117"></a-cylinder>
+            <a-cylinder position="1.05 -0.4 0.35" radius="0.03" height="0.8" color="#0d1117"></a-cylinder>
+        </a-box>
+
+        <!-- Faucet Wash Sink Basin (Recessed on the right side of table) -->
+        <!-- Sink outer walls -->
+        <a-box position="0.85 0.77 -1.2" width="0.5" height="0.06" depth="0.5" color="#2e3b4e"></a-box>
+        <!-- Sink dark interior bed -->
+        <a-box id="sink-bed" position="0.85 0.55 -1.2" width="0.44" height="0.02" depth="0.44" color="#0d1117"
+            material="roughness: 0.9"></a-box>
+        <!-- Sink inner wall surrounds -->
+        <a-box position="0.63 0.65 -1.2" width="0.02" height="0.2" depth="0.44" color="#1f242c"></a-box>
+        <a-box position="1.07 0.65 -1.2" width="0.02" height="0.2" depth="0.44" color="#1f242c"></a-box>
+        <a-box position="0.85 0.65 -1.41" width="0.44" height="0.2" depth="0.02" color="#1f242c"></a-box>
+        <a-box position="0.85 0.65 -0.99" width="0.44" height="0.2" depth="0.02" color="#1f242c"></a-box>
+
+        <!-- Faucet Tap Structure -->
+        <a-cylinder position="0.85 0.95 -1.38" radius="0.015" height="0.3" color="#bcc6cc"
+            material="roughness: 0.1; metalness: 0.9"></a-cylinder>
+        <a-cylinder position="0.85 1.1 -1.28" radius="0.015" height="0.2" rotation="90 0 0" color="#bcc6cc"
+            material="roughness: 0.1; metalness: 0.9"></a-cylinder>
+        <a-cylinder position="0.85 1.05 -1.18" radius="0.015" height="0.1" color="#bcc6cc"
+            material="roughness: 0.1; metalness: 0.9"></a-cylinder>
+
+        <!-- Faucet Valve Knob (Clickable) -->
+        <a-box id="faucet-knob" valve position="0.85 1.13 -1.38" width="0.08" height="0.02" depth="0.02" color="#ff4d4d"
+            class="clickable">
+            <a-text value="TAP ON/OFF" color="#ffffff" align="center" width="0.8" position="0 0.03 0"
+                rotation="90 0 0"></a-text>
+        </a-box>
+
+        <!-- Waste Disposal container -->
+        <a-cylinder id="waste-bin" class="grabbable" position="-0.95 0.3 -0.6" radius="0.15" height="0.6"
+            color="#ff9900" material="roughness: 0.5">
+            <a-text value="WASTE DISPOSAL" color="#ffffff" align="center" width="1.2" position="0 0.32 0"
+                rotation="0 45 0"></a-text>
+            <a-cylinder position="0 0.301 0" radius="0.14" height="0.005" color="#000000"></a-cylinder>
+        </a-cylinder>
+
+        <!-- Chemical Reagent Wooden Shelves on Back Wall -->
+        <!-- Bottom Shelf (Chemical Bottles) -->
+        <a-box id="shelf-reagents" position="0 1.3 -1.8" width="2.0" height="0.03" depth="0.25" color="#664422"
+            material="roughness: 0.7"></a-box>
+        <!-- Top Shelf (Extra clean glassware) -->
+        <a-box id="shelf-equipment" position="0 1.6 -1.8" width="2.0" height="0.03" depth="0.25" color="#664422"
+            material="roughness: 0.7"></a-box>
+
+        <!-- Particle Pool Entity -->
+        <a-entity id="particle-pool"></a-entity>
+
+        <!-- Global Pour Cylinder Line (drawn dynamically when tilting glassware) -->
+        <a-cylinder id="pour-stream" visible="false" radius="0.006" height="1.0" open-ended="true"
+            material="shader: flat; transparent: true; opacity: 0.8"></a-cylinder>
+
+        <!-- =================== REAGENTS (SPAWNED ON SHELF 1) =================== -->
+        <!-- Water Bottle -->
+        <a-entity id="bottle-water" class="grabbable"
+            glassware="capacity: 250, isReagent: true, initialChem: water, initialVol: 200, type: bottle"
+            position="-0.75 1.4 -1.75">
+            <a-cylinder radius="0.05" height="0.16"
+                material="color: #66ccff; transparent: true; opacity: 0.35; roughness: 0.1; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder radius="0.015" height="0.04" position="0 0.1 0" material="color: #1a1a1a"></a-cylinder>
+            <a-plane position="0 0 0.051" width="0.08" height="0.06" material="color: #ffffff; shader: flat">
+                <a-text value="H2O" color="#000000" align="center" width="0.8" position="0 0 0.001"></a-text>
+            </a-plane>
+            <a-cylinder class="liquid" radius="0.048" height="0.14" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+        </a-entity>
+
+        <!-- HCl Acid Bottle -->
+        <a-entity id="bottle-hcl" class="grabbable"
+            glassware="capacity: 200, isReagent: true, initialChem: hcl, initialVol: 150, type: bottle"
+            position="-0.5 1.4 -1.75">
+            <a-cylinder radius="0.05" height="0.16"
+                material="color: #ffffff; transparent: true; opacity: 0.35; roughness: 0.1; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder radius="0.015" height="0.04" position="0 0.1 0" material="color: #1a1a1a"></a-cylinder>
+            <a-plane position="0 0 0.051" width="0.08" height="0.06" material="color: #ffffff; shader: flat">
+                <a-text value="HCl" color="#cc0000" align="center" width="0.8" position="0 0.001"></a-text>
+            </a-plane>
+            <a-cylinder class="liquid" radius="0.048" height="0.14" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+        </a-entity>
+
+        <!-- NaOH Base Bottle -->
+        <a-entity id="bottle-naoh" class="grabbable"
+            glassware="capacity: 200, isReagent: true, initialChem: naoh, initialVol: 150, type: bottle"
+            position="-0.25 1.4 -1.75">
+            <a-cylinder radius="0.05" height="0.16"
+                material="color: #ffffff; transparent: true; opacity: 0.35; roughness: 0.1; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder radius="0.015" height="0.04" position="0 0.1 0" material="color: #1a1a1a"></a-cylinder>
+            <a-plane position="0 0 0.051" width="0.08" height="0.06" material="color: #ffffff; shader: flat">
+                <a-text value="NaOH" color="#0066cc" align="center" width="0.8" position="0 0 0.001"></a-text>
+            </a-plane>
+            <a-cylinder class="liquid" radius="0.048" height="0.14" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+        </a-entity>
+
+        <!-- Hydrogen Peroxide Bottle -->
+        <a-entity id="bottle-h2o2" class="grabbable"
+            glassware="capacity: 200, isReagent: true, initialChem: h2o2, initialVol: 150, type: bottle"
+            position="0.0 1.4 -1.75">
+            <a-cylinder radius="0.05" height="0.16"
+                material="color: #a3c2c2; transparent: true; opacity: 0.35; roughness: 0.1; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder radius="0.015" height="0.04" position="0 0.1 0" material="color: #1a1a1a"></a-cylinder>
+            <a-plane position="0 0 0.051" width="0.08" height="0.06" material="color: #ffffff; shader: flat">
+                <a-text value="H2O2" color="#666666" align="center" width="0.8" position="0 0 0.001"></a-text>
+            </a-plane>
+            <a-cylinder class="liquid" radius="0.048" height="0.14" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+        </a-entity>
+
+        <!-- Potassium Permanganate Bottle -->
+        <a-entity id="bottle-kmno4" class="grabbable"
+            glassware="capacity: 200, isReagent: true, initialChem: kmno4, initialVol: 150, type: bottle"
+            position="0.25 1.4 -1.75">
+            <a-cylinder radius="0.05" height="0.16"
+                material="color: #ffffff; transparent: true; opacity: 0.35; roughness: 0.1; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder radius="0.015" height="0.04" position="0 0.1 0" material="color: #1a1a1a"></a-cylinder>
+            <a-plane position="0 0 0.051" width="0.08" height="0.06" material="color: #ffffff; shader: flat">
+                <a-text value="KMnO4" color="#800080" align="center" width="0.8" position="0 0 0.001"></a-text>
+            </a-plane>
+            <a-cylinder class="liquid" radius="0.048" height="0.14" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+        </a-entity>
+
+        <!-- Vinegar Bottle -->
+        <a-entity id="bottle-vinegar" class="grabbable"
+            glassware="capacity: 200, isReagent: true, initialChem: vinegar, initialVol: 150, type: bottle"
+            position="0.5 1.4 -1.75">
+            <a-cylinder radius="0.05" height="0.16"
+                material="color: #ffffff; transparent: true; opacity: 0.35; roughness: 0.1; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder radius="0.015" height="0.04" position="0 0.1 0" material="color: #1a1a1a"></a-cylinder>
+            <a-plane position="0 0 0.051" width="0.08" height="0.06" material="color: #ffffff; shader: flat">
+                <a-text value="Vinegar" color="#999900" align="center" width="0.8" position="0 0 0.001"></a-text>
+            </a-plane>
+            <a-cylinder class="liquid" radius="0.048" height="0.14" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+        </a-entity>
+
+        <!-- Baking Soda Suspension Beaker (acting as reagent) -->
+        <a-entity id="beaker-baking-soda" class="grabbable"
+            glassware="capacity: 250, isReagent: true, initialChem: baking_soda, initialVol: 150, type: beaker"
+            position="0.75 1.4 -1.75">
+            <a-cylinder radius="0.06" height="0.14"
+                material="color: #ffffff; transparent: true; opacity: 0.25; roughness: 0.1; metalness: 0.1; side: double"></a-cylinder>
+            <a-plane position="0 0.03 0.061" width="0.08" height="0.06" material="color: #ffffff; shader: flat">
+                <a-text value="NaHCO3" color="#000000" align="center" width="0.8" position="0 0 0.001"></a-text>
+            </a-plane>
+            <a-cylinder class="liquid" radius="0.058" height="0.13" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+        </a-entity>
+
+
+        <!-- =================== RECIPIENTS / GLASSWARE (SPAWNED ON WORKBENCH TABLE) =================== -->
+        <!-- Beaker (250 mL) -->
+        <a-entity id="beaker" class="grabbable" glassware="capacity: 250, type: beaker" position="-0.3 0.9 -1.1">
+            <a-cylinder radius="0.07" height="0.18" open-ended="true"
+                material="color: #ffffff; transparent: true; opacity: 0.25; roughness: 0.05; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder class="liquid" radius="0.068" height="0.17" position="0 0 0"
+                material="visible: false"></a-cylinder>
+            <a-text class="glass-label" value="Empty" color="#ffffff" align="center" width="0.8"
+                position="0 0.11 0"></a-text>
+        </a-entity>
+
+        <!-- Erlenmeyer Flask (150 mL) -->
+        <a-entity id="flask" class="grabbable" glassware="capacity: 150, type: flask" position="0.0 0.9 -1.1">
+            <a-cone radius-bottom="0.09" radius-top="0.03" height="0.14" open-ended="true"
+                material="color: #ffffff; transparent: true; opacity: 0.25; roughness: 0.05; metalness: 0.1; side: double"></a-cone>
+            <a-cylinder radius="0.03" height="0.06" position="0 0.09 0" open-ended="true"
+                material="color: #ffffff; transparent: true; opacity: 0.25; roughness: 0.05; metalness: 0.1; side: double"></a-cylinder>
+            <a-cone class="liquid" radius-bottom="0.088" radius-top="0.028" height="0.14" position="0 -0.01 0"
+                material="visible: false"></a-cone>
+            <a-text class="glass-label" value="Empty" color="#ffffff" align="center" width="0.8"
+                position="0 0.14 0"></a-text>
+        </a-entity>
+
+        <!-- Test Tube (50 mL) sitting in wooden stand -->
+        <!-- Rack stand model -->
+        <a-entity id="testtube-rack" position="0.3 0.8 -1.05">
+            <a-box position="0 0.01 0" width="0.16" height="0.01" depth="0.07" color="#855327"
+                material="roughness: 0.8"></a-box>
+            <a-box position="0 0.11 0" width="0.16" height="0.01" depth="0.07" color="#855327"
+                material="roughness: 0.8"></a-box>
+            <a-cylinder position="-0.07 0.06 0" radius="0.005" height="0.1" color="#855327"></a-cylinder>
+            <a-cylinder position="0.07 0.06 0" radius="0.005" height="0.1" color="#855327"></a-cylinder>
+        </a-entity>
+
+        <!-- Test tube itself -->
+        <a-entity id="testtube" class="grabbable" glassware="capacity: 50, type: testtube" position="0.3 0.9 -1.05">
+            <a-cylinder radius="0.02" height="0.16" open-ended="true"
+                material="color: #ffffff; transparent: true; opacity: 0.25; roughness: 0.05; metalness: 0.1; side: double"></a-cylinder>
+            <a-sphere radius="0.02" position="0 -0.08 0"
+                material="color: #ffffff; transparent: true; opacity: 0.25; roughness: 0.05; metalness: 0.1; side: double"></a-sphere>
+            <a-cylinder class="liquid" radius="0.019" height="0.15" position="0 0 0"
+                material="visible: false"></a-cylinder>
+            <a-text class="glass-label" value="Empty" color="#ffffff" align="center" width="0.7" position="0 0.1"
+                0"></a-text>
+        </a-entity>
+
+        <!-- Measuring Cylinder (100 mL) -->
+        <a-entity id="measuring-cylinder" class="grabbable" glassware="capacity: 100, type: cylinder"
+            position="-0.55 0.95 -1.1">
+            <a-cylinder radius="0.05" height="0.01" position="0 -0.15 0" color="#005580"
+                material="roughness: 0.6"></a-cylinder>
+            <a-cylinder radius="0.035" height="0.28" open-ended="true"
+                material="color: #ffffff; transparent: true; opacity: 0.25; roughness: 0.05; metalness: 0.1; side: double"></a-cylinder>
+            <a-cylinder class="liquid" radius="0.033" height="0.27" position="0 0 0"
+                material="visible: false"></a-cylinder>
+            <a-text class="glass-label" value="Empty" color="#ffffff" align="center" width="0.8"
+                position="0 0.16 0"></a-text>
+        </a-entity>
+
+        <!-- Pipette tool -->
+        <a-entity id="pipette" class="grabbable" pipette="capacity: 10" position="-0.2 0.82 -0.95" rotation="0 45 90">
+            <a-cylinder radius="0.012" height="0.04" position="0 0.12 0" color="#ff4d4d"
+                material="roughness: 0.7"></a-cylinder>
+            <a-cylinder radius="0.005" height="0.2" open-ended="true"
+                material="color: #ffffff; transparent: true; opacity: 0.3; roughness: 0.1; metalness: 0.1; side: double"
+                position="0 -0.01 0"></a-cylinder>
+            <a-cylinder class="pipette-liquid" radius="0.0042" height="0.18" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+            <a-text value="Pipette" color="#ffffff" align="center" width="0.5" position="0 0.16 0"
+                rotation="0 0 -90"></a-text>
+        </a-entity>
+
+        <!-- Dropper tool -->
+        <a-entity id="dropper" class="grabbable" pipette="capacity: 5" position="0.1 0.82 -0.95" rotation="0 -45 90">
+            <a-sphere radius="0.012" position="0 0.07 0" color="#1a1a1a" material="roughness: 0.8"></a-sphere>
+            <a-cylinder radius="0.004" height="0.1" open-ended="true"
+                material="color: #ffffff; transparent: true; opacity: 0.3; roughness: 0.1; metalness: 0.1; side: double"
+                position="0 -0.01 0"></a-cylinder>
+            <a-cylinder class="pipette-liquid" radius="0.0032" height="0.09" position="0 -0.01 0"
+                material="visible: false"></a-cylinder>
+            <a-text value="Dropper" color="#ffffff" align="center" width="0.5" position="0 0.1 0"
+                rotation="0 0 -90"></a-text>
+        </a-entity>
+
+        <!-- Stirring Rod tool -->
+        <a-entity id="stirring-rod" class="grabbable" stirring-rod position="0.3 0.82 -0.9" rotation="0 0 90">
+            <a-cylinder radius="0.004" height="0.26"
+                material="color: #ffffff; transparent: true; opacity: 0.4; roughness: 0.01; metalness: 0.1; side: double"></a-cylinder>
+            <a-text value="Glass Rod" color="#ffffff" align="center" width="0.5" position="0 0.15 0"
+                rotation="0 0 -90"></a-text>
+        </a-entity>
+
+
+        <!-- =================== UI CONTROLS ON TABLE SURFACE =================== -->
+        <!-- Interactive UI Buttons on table console -->
+        <a-entity id="ui-panel" position="0.0 0.81 -0.8" rotation="-20 0 0">
+            <!-- Reset Button -->
+            <a-box id="btn-reset" button-interactive="exp: reset" position="-0.35 0 0" width="0.14" height="0.02"
+                depth="0.08" color="#d32f2f" class="clickable">
+                <a-text value="RESET LAB" color="#ffffff" align="center" width="0.75" position="0 0.012 0"
+                    rotation="-90 0 0"></a-text>
+            </a-box>
+            <!-- Clean / Refill Chemical Reagents button -->
+            <a-box id="btn-chemicals" button-interactive="exp: spawn" position="-0.15 0 0" width="0.14" height="0.02"
+                depth="0.08" color="#388e3c" class="clickable">
+                <a-text value="REFILL BOTTLES" color="#ffffff" align="center" width="0.7" position="0 0.012 0"
+                    rotation="-90 0 0"></a-text>
+            </a-box>
+
+            <!-- Experiment Toggles -->
+            <a-box id="btn-exp1" button-interactive="exp: neutralization" position="0.05 0 0" width="0.15" height="0.02"
+                depth="0.08" color="#0088cc" class="clickable">
+                <a-text value="EXP 1: ACID-BASE" color="#ffffff" align="center" width="0.65" position="0 0.012 0"
+                    rotation="-90 0 0"></a-text>
+            </a-box>
+            <a-box id="btn-exp2" button-interactive="exp: volcano" position="0.22 0 0" width="0.15" height="0.02"
+                depth="0.08" color="#ff8800" class="clickable">
+                <a-text value="EXP 2: VOLCANO" color="#ffffff" align="center" width="0.65" position="0 0.012 0"
+                    rotation="-90 0 0"></a-text>
+            </a-box>
+            <a-box id="btn-exp3" button-interactive="exp: decomposition" position="0.39 0 0" width="0.15" height="0.02"
+                depth="0.08" color="#cc3399" class="clickable">
+                <a-text value="EXP 3: STEAM" color="#ffffff" align="center" width="0.65" position="0 0.012 0"
+                    rotation="-90 0 0"></a-text>
+            </a-box>
+            <a-box id="btn-exp4" button-interactive="exp: dilution" position="0.56 0 0" width="0.15" height="0.02"
+                depth="0.08" color="#800080" class="clickable">
+                <a-text value="EXP 4: DILUTION" color="#ffffff" align="center" width="0.65" position="0 0.012 0"
+                    rotation="-90 0 0"></a-text>
+            </a-box>
+        </a-entity>
+
+        <!-- Player Camera & Rig -->
+        <a-entity id="rig" position="0 0 0.4">
+            <a-entity id="camera" camera look-controls wasd-controls="acceleration: 15" position="0 1.6 0">
+                <!-- Desktop circular reticle cursor -->
+                <a-entity id="desktop-cursor" cursor="fuse: false" position="0 0 -1"
+                    geometry="primitive: ring; radiusInner: 0.008; radiusOuter: 0.013"
+                    material="color: #ffffff; shader: flat; opacity: 0.8"
+                    raycaster="objects: .clickable, .grabbable; far: 4">
+                </a-entity>
+            </a-entity>
+
+            <!-- VR Tracked Laser Pointer Controllers -->
+            <a-entity id="left-controller" laser-controls="hand: left" vr-grabber="hand: left"
+                raycaster="objects: .clickable, .grabbable; far: 3; showLine: true"></a-entity>
+            <a-entity id="right-controller" laser-controls="hand: right" vr-grabber="hand: right"
+                raycaster="objects: .clickable, .grabbable; far: 3; showLine: true"></a-entity>
+        </a-entity>
+
+    </a-scene>
+
+    <!-- =================== JAVASCRIPT SYSTEM LOGIC =================== -->
+    <script>
+        // Start Overlay Control
+        function enterLab() {
+            // Un-suspend / Resume Web Audio context to handle Chrome's safety restrictions
+            initAudio();
+            document.getElementById('intro-overlay').style.opacity = '0';
+            setTimeout(() => {
+                document.getElementById('intro-overlay').style.display = 'none';
+            }, 500);
+        }
+
+        // Initialize VR specific setups
+        const sceneEl = document.querySelector('a-scene');
+        sceneEl.addEventListener('enter-vr', () => {
+            document.getElementById('desktop-cursor').setAttribute('visible', 'false');
+        });
+        sceneEl.addEventListener('exit-vr', () => {
+            document.getElementById('desktop-cursor').setAttribute('visible', 'true');
+        });
+
+        // Dynamic cursor hover scale effect
+        const cursorEl = document.getElementById('desktop-cursor');
+        cursorEl.addEventListener('mouseenter', () => {
+            cursorEl.setAttribute('material', 'color: #33ccff; shader: flat; opacity: 1');
+            cursorEl.setAttribute('scale', '1.2 1.2 1.2');
+        });
+        cursorEl.addEventListener('mouseleave', () => {
+            cursorEl.setAttribute('material', 'color: #ffffff; shader: flat; opacity: 0.8');
+            cursorEl.setAttribute('scale', '1 1 1');
+        });
+
+
+        // ==========================================
+        // 1. DYNAMIC SOUND GENERATOR (Web Audio API)
+        // ==========================================
+        let audioCtx = null;
+        let noiseBuffer = null;
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function getNoiseBuffer() {
+            if (noiseBuffer) return noiseBuffer;
+            if (!audioCtx) return null;
+            let bufferSize = audioCtx.sampleRate * 2;
+            let buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            let data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            noiseBuffer = buffer;
+            return noiseBuffer;
+        }
+
+        function setupPanner(panner, pos) {
+            panner.panningModel = 'HRTF';
+            panner.distanceModel = 'inverse';
+            panner.refDistance = 0.5;
+            panner.maxDistance = 50;
+            panner.rolloffFactor = 1.2;
+            panner.positionX.setValueAtTime(pos.x, audioCtx.currentTime);
+            panner.positionY.setValueAtTime(pos.y, audioCtx.currentTime);
+            panner.positionZ.setValueAtTime(pos.z, audioCtx.currentTime);
+        }
+
+        const AudioSynth = {
+            playClink: function (pos) {
+                if (!audioCtx) return;
+                let osc = audioCtx.createOscillator();
+                let gain = audioCtx.createGain();
+                let panner = audioCtx.createPanner();
+                setupPanner(panner, pos);
+
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(700, audioCtx.currentTime + 0.12);
+
+                gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.15);
+
+                osc.connect(gain);
+                gain.connect(panner);
+                panner.connect(audioCtx.destination);
+
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.16);
+            },
+
+            playPourSound: function (pos, intensity) {
+                if (!audioCtx) return;
+                let source = audioCtx.createBufferSource();
+                let buffer = getNoiseBuffer();
+                if (!buffer) return;
+                source.buffer = buffer;
+
+                let filter = audioCtx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 500 + intensity * 400;
+                filter.Q.value = 2.5;
+
+                let gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(intensity * 0.05, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+
+                let panner = audioCtx.createPanner();
+                setupPanner(panner, pos);
+
+                source.connect(filter);
+                filter.connect(gain);
+                gain.connect(panner);
+                panner.connect(audioCtx.destination);
+
+                source.start();
+                source.stop(audioCtx.currentTime + 0.1);
+            },
+
+            playBubbleSound: function (pos, intensity) {
+                if (!audioCtx) return;
+                let count = Math.ceil(intensity * 2.5);
+                for (let i = 0; i < count; i++) {
+                    let delay = Math.random() * 0.06;
+                    let osc = audioCtx.createOscillator();
+                    let gain = audioCtx.createGain();
+                    let panner = audioCtx.createPanner();
+                    setupPanner(panner, pos);
+
+                    osc.type = 'sine';
+                    let startFreq = 160 + Math.random() * 180;
+                    osc.frequency.setValueAtTime(startFreq, audioCtx.currentTime + delay);
+                    osc.frequency.exponentialRampToValueAtTime(startFreq * 2.8, audioCtx.currentTime + delay + 0.04);
+
+                    gain.gain.setValueAtTime(0, audioCtx.currentTime);
+                    gain.gain.linearRampToValueAtTime(0.03, audioCtx.currentTime + delay + 0.008);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + 0.04);
+
+                    osc.connect(gain);
+                    gain.connect(panner);
+                    panner.connect(audioCtx.destination);
+
+                    osc.start(audioCtx.currentTime + delay);
+                    osc.stop(audioCtx.currentTime + delay + 0.05);
+                }
+            },
+
+            playBoilSound: function (pos, intensity) {
+                if (!audioCtx) return;
+                this.playBubbleSound(pos, intensity * 1.3);
+
+                // Low rumble noise
+                let source = audioCtx.createBufferSource();
+                let buffer = getNoiseBuffer();
+                if (!buffer) return;
+                source.buffer = buffer;
+
+                let filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 160;
+
+                let gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(intensity * 0.06, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.12);
+
+                let panner = audioCtx.createPanner();
+                setupPanner(panner, pos);
+
+                source.connect(filter);
+                filter.connect(gain);
+                gain.connect(panner);
+                panner.connect(audioCtx.destination);
+
+                source.start();
+                source.stop(audioCtx.currentTime + 0.12);
+            },
+
+            playSteamSound: function (pos, intensity) {
+                if (!audioCtx) return;
+                let source = audioCtx.createBufferSource();
+                let buffer = getNoiseBuffer();
+                if (!buffer) return;
+                source.buffer = buffer;
+
+                let filter = audioCtx.createBiquadFilter();
+                filter.type = 'highpass';
+                filter.frequency.value = 2200;
+
+                let gain = audioCtx.createGain();
+                gain.gain.setValueAtTime(intensity * 0.03, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.14);
+
+                let panner = audioCtx.createPanner();
+                setupPanner(panner, pos);
+
+                source.connect(filter);
+                filter.connect(gain);
+                gain.connect(panner);
+                panner.connect(audioCtx.destination);
+
+                source.start();
+                source.stop(audioCtx.currentTime + 0.14);
+            },
+
+            playExplosionSound: function (pos) {
+                if (!audioCtx) return;
+
+                // Boom Bass Osc
+                let osc = audioCtx.createOscillator();
+                let oscGain = audioCtx.createGain();
+                let panner1 = audioCtx.createPanner();
+                setupPanner(panner1, pos);
+
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(15, audioCtx.currentTime + 0.9);
+                oscGain.gain.setValueAtTime(0.65, audioCtx.currentTime);
+                oscGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.9);
+
+                osc.connect(oscGain);
+                oscGain.connect(panner1);
+                panner1.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.9);
+
+                // Burst Noise blast
+                let noise = audioCtx.createBufferSource();
+                let buffer = getNoiseBuffer();
+                if (!buffer) return;
+                noise.buffer = buffer;
+
+                let filter = audioCtx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.value = 350;
+
+                let noiseGain = audioCtx.createGain();
+                noiseGain.gain.setValueAtTime(0.7, audioCtx.currentTime);
+                noiseGain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.3);
+
+                let panner2 = audioCtx.createPanner();
+                setupPanner(panner2, pos);
+
+                noise.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(panner2);
+                panner2.connect(audioCtx.destination);
+
+                noise.start();
+                noise.stop(audioCtx.currentTime + 1.3);
+            }
+        };
+
+
+        // ==========================================
+        // 2. CUSTOM EFFICIENT PARTICLE SYSTEM
+        // ==========================================
+        const PARTICLE_POOL_SIZE = 120;
+        const particlePool = [];
+        const activeParticles = [];
+
+        function initParticlePool() {
+            const poolContainer = document.getElementById('particle-pool');
+            for (let i = 0; i < PARTICLE_POOL_SIZE; i++) {
+                let el = document.createElement('a-sphere');
+                el.setAttribute('radius', 0.03);
+                el.setAttribute('visible', false);
+                el.setAttribute('material', 'shader: flat; transparent: true; opacity: 0.8');
+                poolContainer.appendChild(el);
+                particlePool.push({
+                    el: el,
+                    active: false,
+                    velocity: new THREE.Vector3(),
+                    gravity: 0,
+                    decay: 0.98,
+                    life: 0,
+                    maxLife: 0,
+                    growth: 1.0,
+                    startScale: 1.0,
+                    startColor: new THREE.Color(),
+                    endColor: new THREE.Color()
+                });
+            }
+        }
+
+        function spawnParticle(type, position, velocity, startColorHex, endColorHex, duration, radius = 0.03) {
+            let p = particlePool.find(item => !item.active);
+            if (!p) {
+                // Steal oldest active
+                p = activeParticles.shift();
+                if (!p) return;
+                p.active = false;
+            }
+
+            p.active = true;
+            p.el.setAttribute('visible', true);
+            p.el.setAttribute('radius', radius);
+            p.el.object3D.position.copy(position);
+            p.el.object3D.scale.set(1, 1, 1);
+
+            p.velocity.copy(velocity);
+            p.life = duration;
+            p.maxLife = duration;
+
+            p.startColor.set(startColorHex);
+            p.endColor.set(endColorHex);
+
+            // Default configurations based on particle type
+            if (type === 'steam') {
+                p.gravity = -0.004; // floats up
+                p.growth = 1.05; // expands
+                p.decay = 0.96;
+            } else if (type === 'smoke') {
+                p.gravity = -0.003;
+                p.growth = 1.07;
+                p.decay = 0.95;
+            } else if (type === 'bubble') {
+                p.gravity = -0.002;
+                p.growth = 1.0;
+                p.decay = 1.0;
+            } else if (type === 'foam') {
+                p.gravity = 0.0015; // settles down
+                p.growth = 1.02;
+                p.decay = 0.97;
+            } else if (type === 'fire') {
+                p.gravity = -0.003;
+                p.growth = 0.94; // shrinks
+                p.decay = 0.91;
+            } else if (type === 'spill') {
+                p.gravity = 0.016; // falls fast
+                p.growth = 1.0;
+                p.decay = 0.98;
+            }
+
+            let mesh = p.el.getObject3D('mesh');
+            if (mesh && mesh.material) {
+                mesh.material.color.copy(p.startColor);
+                mesh.material.opacity = 0.8;
+            }
+
+            if (!activeParticles.includes(p)) {
+                activeParticles.push(p);
+            }
+        }
+
+        AFRAME.registerComponent('particle-updater', {
+            tick: function (time, timeDelta) {
+                let dt = timeDelta / 1000;
+                if (dt > 0.08) dt = 0.08; // safety clamp
+
+                for (let i = activeParticles.length - 1; i >= 0; i--) {
+                    let p = activeParticles[i];
+                    p.life -= timeDelta;
+
+                    if (p.life <= 0) {
+                        p.active = false;
+                        p.el.setAttribute('visible', false);
+                        activeParticles.splice(i, 1);
+                        continue;
+                    }
+
+                    // Update velocity & position
+                    p.velocity.y -= p.gravity;
+                    p.el.object3D.position.addScaledVector(p.velocity, dt * 10);
+
+                    // Update scale expansion/shrinkage
+                    let scaleVal = p.el.object3D.scale.x * (1 + (p.growth - 1) * dt * 25);
+                    p.el.object3D.scale.set(scaleVal, scaleVal, scaleVal);
+
+                    // Color lerp and fade
+                    let progress = 1 - (p.life / p.maxLife);
+                    let c = new THREE.Color().copy(p.startColor).lerp(p.endColor, progress);
+                    let opacity = 0.8 * (1 - progress);
+
+                    let mesh = p.el.getObject3D('mesh');
+                    if (mesh && mesh.material) {
+                        mesh.material.color.copy(c);
+                        mesh.material.opacity = opacity;
+                    }
+                }
+            }
+        });
+
+
+        // ==========================================
+        // 3. CHEMICAL DATABASE & REACTIONS DATABASE
+        // ==========================================
+        const CHEMICALS = {
+            water: { name: 'Water (H2O)', color: '#4da6ff', opacity: 0.35, ph: 7.0 },
+            hcl: { name: 'Hydrochloric Acid (HCl)', color: '#f0f5f5', opacity: 0.2, ph: 1.0 },
+            naoh: { name: 'Sodium Hydroxide (NaOH)', color: '#e6ffe6', opacity: 0.25, ph: 14.0 },
+            h2o2: { name: 'Hydrogen Peroxide (H2O2)', color: '#e6f7ff', opacity: 0.22, ph: 6.0 },
+            kmno4: { name: 'Potassium Permanganate (KMnO4)', color: '#990099', opacity: 0.8, ph: 7.0 },
+            vinegar: { name: 'Vinegar (CH3COOH)', color: '#ffffb3', opacity: 0.35, ph: 3.0 },
+            baking_soda: { name: 'Baking Soda (NaHCO3) Suspension', color: '#ffffff', opacity: 0.85, ph: 9.0 },
+            mno2: { name: 'Manganese Dioxide (MnO2) Byproduct', color: '#663300', opacity: 0.8, ph: 6.8 }
+        };
+
+
+        // ==========================================
+        // 4. GLASSWARE COMPONENT (Chemistry Engine)
+        // ==========================================
+        AFRAME.registerComponent('glassware', {
+            schema: {
+                capacity: { type: 'number', default: 250 },
+                isReagent: { type: 'boolean', default: false },
+                initialChem: { type: 'string', default: '' },
+                initialVol: { type: 'number', default: 0 },
+                type: { type: 'string', default: 'beaker' }
+            },
+
+            init: function () {
+                this.contents = {};
+                this.temperature = 20.0;
+                this.foamPressure = 0.0;
+                this.reactionSpeedMultiplier = 1.0;
+                this.liquidMesh = this.el.querySelector('.liquid');
+                this.labelEl = this.el.querySelector('.glass-label');
+
+                if (this.data.initialChem && this.data.initialVol > 0) {
+                    this.contents[this.data.initialChem] = this.data.initialVol;
+                }
+
+                // Attach references directly to DOM element
+                this.el.isGlassware = true;
+                this.el.glasswareComponent = this;
+            },
+
+            getTotalVolume: function () {
+                let sum = 0;
+                for (let k in this.contents) {
+                    sum += this.contents[k];
+                }
+                return sum;
+            },
+
+            addChemical: function (chemId, vol) {
+                if (!this.contents[chemId]) this.contents[chemId] = 0;
+                let current = this.getTotalVolume();
+                let remaining = this.data.capacity - current;
+                let actual = Math.min(vol, remaining);
+                this.contents[chemId] += actual;
+                return actual;
+            },
+
+            clearContents: function () {
+                this.contents = {};
+                this.temperature = 20.0;
+                this.foamPressure = 0.0;
+            },
+
+            getLiquidColor: function () {
+                let totalVol = this.getTotalVolume();
+                if (totalVol <= 0) return { r: 1, g: 1, b: 1, a: 0 };
+
+                let r = 0, g = 0, b = 0, a = 0;
+                for (let chemId in this.contents) {
+                    let vol = this.contents[chemId];
+                    if (vol <= 0) continue;
+                    let info = CHEMICALS[chemId] || { color: '#ffffff', opacity: 0.5 };
+                    let c = new THREE.Color(info.color);
+                    r += c.r * vol;
+                    g += c.g * vol;
+                    b += c.b * vol;
+                    a += info.opacity * vol;
+                }
+                return {
+                    r: r / totalVol,
+                    g: g / totalVol,
+                    b: b / totalVol,
+                    a: a / totalVol
+                };
+            },
+
+            tick: function (time, timeDelta) {
+                let dt = timeDelta / 1000;
+                if (dt > 0.08) dt = 0.08;
+
+                let totalVol = this.getTotalVolume();
+
+                // 1. Process reactions
+                this.tickReactions(dt);
+
+                // 2. Temperature cooling back to room temperature
+                this.temperature += (20.0 - this.temperature) * dt * 0.06;
+
+                // 3. Exothermic Boiling Effects
+                if (this.temperature > 95 && totalVol > 0) {
+                    let wPos = new THREE.Vector3();
+                    this.el.object3D.getWorldPosition(wPos);
+
+                    // Rising boiling bubbles
+                    if (Math.random() < 0.5) {
+                        let fillHeight = (totalVol / this.data.capacity) * 0.15;
+                        let bubblePos = new THREE.Vector3(
+                            (Math.random() - 0.5) * 0.06,
+                            -0.08 + Math.random() * fillHeight,
+                            (Math.random() - 0.5) * 0.06
+                        ).applyMatrix4(this.el.object3D.matrixWorld);
+
+                        spawnParticle('bubble', bubblePos, new THREE.Vector3((Math.random() - 0.5) * 0.02, 0.1, (Math.random() - 0.5) * 0.02), '#ffffff', '#e6ffff', 900, 0.015);
+                    }
+
+                    // Steam plumes rising from opening
+                    if (Math.random() < 0.25) {
+                        let steamPos = new THREE.Vector3((Math.random() - 0.5) * 0.04, 0.09, (Math.random() - 0.5) * 0.04)
+                            .applyMatrix4(this.el.object3D.matrixWorld);
+                        spawnParticle('steam', steamPos, new THREE.Vector3((Math.random() - 0.5) * 0.03, 0.35, (Math.random() - 0.5) * 0.03), '#e6e6e6', '#ffffff', 1400, 0.035);
+                    }
+
+                    AudioSynth.playBoilSound(wPos, 0.4);
+                }
+
+                // 4. Update Liquid visualization
+                if (this.liquidMesh) {
+                    if (totalVol > 0.05) {
+                        this.liquidMesh.setAttribute('visible', true);
+
+                        let fillPct = totalVol / this.data.capacity;
+                        let overflowFactor = 1.0;
+                        if (this.foamPressure > 0.1) {
+                            overflowFactor = 1.0 + Math.min(this.foamPressure * 0.06, 0.3);
+                        }
+                        let finalHeightPct = Math.min(fillPct * overflowFactor, 1.15);
+
+                        // Align height based on geometry type
+                        if (this.data.type === 'beaker') {
+                            this.liquidMesh.object3D.scale.set(1.0, finalHeightPct, 1.0);
+                            this.liquidMesh.object3D.position.y = -0.09 + (finalHeightPct * 0.09);
+                        } else if (this.data.type === 'flask') {
+                            this.liquidMesh.object3D.scale.set(finalHeightPct, finalHeightPct, finalHeightPct);
+                            this.liquidMesh.object3D.position.y = -0.07 + (finalHeightPct * 0.035);
+                        } else if (this.data.type === 'testtube') {
+                            this.liquidMesh.object3D.scale.set(1.0, finalHeightPct, 1.0);
+                            this.liquidMesh.object3D.position.y = -0.08 + (finalHeightPct * 0.08);
+                        } else if (this.data.type === 'cylinder') {
+                            this.liquidMesh.object3D.scale.set(1.0, finalHeightPct, 1.0);
+                            this.liquidMesh.object3D.position.y = -0.14 + (finalHeightPct * 0.14);
+                        } else if (this.data.type === 'bottle') {
+                            this.liquidMesh.object3D.scale.set(1.0, finalHeightPct, 1.0);
+                            this.liquidMesh.object3D.position.y = -0.08 + (finalHeightPct * 0.08);
+                        }
+
+                        let blend = this.getLiquidColor();
+                        let hex = new THREE.Color(blend.r, blend.g, blend.b).getHexString();
+
+                        if (this.foamPressure > 0.8) {
+                            this.liquidMesh.setAttribute('material', 'shader: flat; transparent: true; opacity: 0.95; color: #ffffff');
+                        } else {
+                            this.liquidMesh.setAttribute('material', `shader: standard; transparent: true; opacity: ${blend.a}; color: #${hex}; roughness: 0.1; metalness: 0.1; side: double`);
+                        }
+                    } else {
+                        this.liquidMesh.setAttribute('visible', false);
+                    }
+                }
+
+                // 5. Update capacity label (Volume display)
+                if (this.labelEl) {
+                    if (this.data.isReagent) {
+                        let shortName = CHEMICALS[this.data.initialChem] ? CHEMICALS[this.data.initialChem].name.split(' ')[0] : 'Reagent';
+                        this.labelEl.setAttribute('value', shortName);
+                    } else {
+                        this.labelEl.setAttribute('value', totalVol > 0 ? `${Math.round(totalVol)} mL` : 'Empty');
+                    }
+                }
+
+                // 6. Pour checks
+                this.tickPouring(dt);
+            },
+
+            tickReactions: function (dt) {
+                let totalVol = this.getTotalVolume();
+                if (totalVol <= 0) return;
+
+                let rSpeed = dt * 8 * this.reactionSpeedMultiplier;
+                this.reactionSpeedMultiplier = 1.0; // reset for next frame
+
+                // Reaction 1: Neutralization (HCl + NaOH)
+                if (this.contents.hcl > 0.01 && this.contents.naoh > 0.01) {
+                    let reactAmt = Math.min(this.contents.hcl, this.contents.naoh) * rSpeed * 0.15;
+                    reactAmt = Math.min(reactAmt, this.contents.hcl, this.contents.naoh);
+
+                    this.contents.hcl -= reactAmt;
+                    this.contents.naoh -= reactAmt;
+                    this.addChemical('water', reactAmt * 2.0); // forms water + salt solution
+
+                    this.temperature = Math.min(this.temperature + reactAmt * 8.0, 99.0);
+
+                    let wPos = new THREE.Vector3();
+                    this.el.object3D.getWorldPosition(wPos);
+
+                    if (Math.random() < 0.4) {
+                        spawnParticle('bubble', wPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.05, 0, (Math.random() - 0.5) * 0.05)),
+                            new THREE.Vector3((Math.random() - 0.5) * 0.01, 0.15, (Math.random() - 0.5) * 0.01), '#e6f7ff', '#ffffff', 800, 0.01);
+                    }
+                    if (this.temperature > 55 && Math.random() < 0.2) {
+                        spawnParticle('steam', wPos.clone().add(new THREE.Vector3(0, 0.08, 0)),
+                            new THREE.Vector3((Math.random() - 0.5) * 0.02, 0.3, (Math.random() - 0.5) * 0.02), '#ffffff', '#ffffff', 1300, 0.03);
+                    }
+
+                    AudioSynth.playSteamSound(wPos, 0.15);
+                    checkStepTrigger('neutralization');
+                }
+
+                // Reaction 2: Baking Soda + Vinegar (Volcano Foam)
+                if (this.contents.baking_soda > 0.01 && this.contents.vinegar > 0.01) {
+                    let reactAmt = Math.min(this.contents.baking_soda, this.contents.vinegar) * rSpeed * 0.25;
+                    reactAmt = Math.min(reactAmt, this.contents.baking_soda, this.contents.vinegar);
+
+                    this.contents.baking_soda -= reactAmt;
+                    this.contents.vinegar -= reactAmt;
+                    this.addChemical('water', reactAmt * 1.6);
+
+                    this.foamPressure += reactAmt * 6.5;
+                    this.temperature = Math.min(this.temperature + reactAmt * 1.2, 42.0);
+
+                    let wPos = new THREE.Vector3();
+                    this.el.object3D.getWorldPosition(wPos);
+                    AudioSynth.playBubbleSound(wPos, 0.9);
+
+                    checkStepTrigger('volcano');
+                }
+
+                // Reaction 3: Peroxide Decomposition (H2O2 + KMnO4)
+                if (this.contents.h2o2 > 0.01 && this.contents.kmno4 > 0.01) {
+                    let reactAmt = this.contents.h2o2 * rSpeed * 0.18;
+                    reactAmt = Math.min(reactAmt, this.contents.h2o2);
+
+                    this.contents.h2o2 -= reactAmt;
+                    this.addChemical('water', reactAmt);
+
+                    this.temperature = Math.min(this.temperature + reactAmt * 11.0, 107.0);
+
+                    // Catalytic degradation: Purple KMnO4 turns brown MnO2
+                    let decompK = Math.min(this.contents.kmno4, reactAmt * 0.25);
+                    this.contents.kmno4 -= decompK;
+                    if (!this.contents.mno2) this.contents.mno2 = 0;
+                    this.contents.mno2 += decompK;
+
+                    let wPos = new THREE.Vector3();
+                    this.el.object3D.getWorldPosition(wPos);
+
+                    // Large steam plumes
+                    if (Math.random() < 0.6) {
+                        let steamPos = wPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.04, 0.08, (Math.random() - 0.5) * 0.04));
+                        spawnParticle('steam', steamPos, new THREE.Vector3((Math.random() - 0.5) * 0.06, 0.45, (Math.random() - 0.5) * 0.06), '#ededed', '#ffffff', 1800, 0.048);
+                    }
+                    if (Math.random() < 0.3) {
+                        let smokePos = wPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.04, 0.06, (Math.random() - 0.5) * 0.04));
+                        spawnParticle('smoke', smokePos, new THREE.Vector3((Math.random() - 0.5) * 0.05, 0.3, (Math.random() - 0.5) * 0.05), '#d9cbd2', '#cca3b3', 1400, 0.04);
+                    }
+
+                    AudioSynth.playSteamSound(wPos, 0.5);
+                    AudioSynth.playBoilSound(wPos, 0.7);
+
+                    checkStepTrigger('decomposition');
+                }
+
+                // Dissipate foam pressure / foam spill effects
+                if (this.foamPressure > 0.01) {
+                    this.foamPressure *= 0.93;
+
+                    let wPos = new THREE.Vector3();
+                    this.el.object3D.getWorldPosition(wPos);
+                    let count = Math.ceil(this.foamPressure * 0.7);
+
+                    for (let i = 0; i < Math.min(count, 3); i++) {
+                        let foamPos = wPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.07, 0.08, (Math.random() - 0.5) * 0.07));
+                        spawnParticle('foam', foamPos, new THREE.Vector3((Math.random() - 0.5) * 0.04, 0.12 + Math.random() * 0.1, (Math.random() - 0.5) * 0.04), '#ffffff', '#eaeaea', 1300, 0.04);
+                    }
+
+                    // Violent overflow eruption!
+                    if (this.foamPressure > 8.0) {
+                        AudioSynth.playExplosionSound(wPos);
+
+                        for (let i = 0; i < 15; i++) {
+                            let shootVel = new THREE.Vector3((Math.random() - 0.5) * 0.4, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 0.4);
+                            spawnParticle('fire', wPos.clone().add(new THREE.Vector3(0, 0.08, 0)), shootVel, '#ff5500', '#ff9900', 700, 0.035);
+                            spawnParticle('smoke', wPos.clone().add(new THREE.Vector3(0, 0.08, 0)), shootVel.multiplyScalar(0.4), '#555555', '#777777', 1200, 0.05);
+                        }
+
+                        // Spew everything out
+                        this.clearContents();
+                    }
+                }
+            },
+
+            tickPouring: function (dt) {
+                // Reagent bottles never fully empty
+                if (this.data.isReagent && this.getTotalVolume() < 40) {
+                    this.contents[this.data.initialChem] = this.data.capacity;
+                }
+
+                let totalVol = this.getTotalVolume();
+                if (totalVol <= 0) return;
+
+                // Check tilt angle
+                let localUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.el.object3D.quaternion);
+                let tiltAngle = localUp.angleTo(new THREE.Vector3(0, 1, 0)) * (180 / Math.PI);
+
+                if (tiltAngle > 60) {
+                    let flowIntensity = Math.min((tiltAngle - 60) / 40, 1.0);
+                    let pourRate = 12.0 * flowIntensity * dt; // mL per tick
+                    let actualPour = Math.min(pourRate, totalVol);
+
+                    if (actualPour <= 0.001) return;
+
+                    // Extract chemical fractions
+                    let poured = {};
+                    for (let id in this.contents) {
+                        let frac = this.contents[id] / totalVol;
+                        poured[id] = actualPour * frac;
+                        if (!this.data.isReagent) {
+                            this.contents[id] -= poured[id];
+                        }
+                    }
+
+                    // Find spout world position
+                    let wPos = new THREE.Vector3();
+                    this.el.object3D.getWorldPosition(wPos);
+                    let tiltDir = new THREE.Vector3(0, -1, 0).applyQuaternion(this.el.object3D.quaternion)
+                        .projectOnPlane(new THREE.Vector3(0, 1, 0)).normalize();
+                    let spoutPos = wPos.clone().add(new THREE.Vector3(0, 0.08, 0)).addScaledVector(tiltDir, 0.075);
+
+                    // Downward raycast for container transfer
+                    let ray = new THREE.Raycaster(spoutPos, new THREE.Vector3(0, -1, 0));
+                    let interactables = Array.from(document.querySelectorAll('.grabbable, #main-table, #sink-bed, #floor'));
+                    let objects3D = interactables.map(el => el.object3D).filter(obj => obj);
+
+                    let hits = ray.intersectObjects(objects3D, true);
+                    let landPos = spoutPos.clone().add(new THREE.Vector3(0, -1.0, 0));
+                    let hitEl = null;
+
+                    for (let i = 0; i < hits.length; i++) {
+                        let h = hits[i];
+                        if (h.object.el === this.el) continue;
+
+                        // bubble up to find root component
+                        let parent = h.object;
+                        while (parent && !parent.el) parent = parent.parent;
+                        if (parent && parent.el !== this.el) {
+                            landPos.copy(h.point);
+                            hitEl = parent.el;
+                            break;
+                        }
+                    }
+
+                    // Render dynamic pour line
+                    let streamEl = document.getElementById('pour-stream');
+                    if (streamEl) {
+                        streamEl.setAttribute('visible', true);
+                        let dist = spoutPos.distanceTo(landPos);
+                        let mid = spoutPos.clone().lerp(landPos, 0.5);
+                        streamEl.object3D.position.copy(mid);
+                        streamEl.object3D.scale.set(1, dist, 1);
+
+                        let colorBlend = this.getLiquidColor();
+                        let hex = new THREE.Color(colorBlend.r, colorBlend.g, colorBlend.b).getHexString();
+                        streamEl.setAttribute('color', `#${hex}`);
+                        streamEl.setAttribute('material', `shader: flat; transparent: true; opacity: ${colorBlend.a}; color: #${hex}`);
+                    }
+
+                    AudioSynth.playPourSound(spoutPos, flowIntensity);
+
+                    // Spawn pour falling drops
+                    if (Math.random() < 0.5) {
+                        let col = this.getLiquidColor();
+                        let hex = new THREE.Color(col.r, col.g, col.b).getHexString();
+                        spawnParticle('spill', spoutPos.clone(), new THREE.Vector3((Math.random() - 0.5) * 0.02, -0.4, (Math.random() - 0.5) * 0.02), `#${hex}`, `#${hex}`, 700, 0.013);
+                    }
+
+                    if (hitEl && hitEl.isGlassware) {
+                        let targetGC = hitEl.glasswareComponent;
+                        for (let id in poured) {
+                            targetGC.addChemical(id, poured[id]);
+                        }
+                        targetGC.temperature = (targetGC.temperature * targetGC.getTotalVolume() + this.temperature * actualPour) / (targetGC.getTotalVolume() + actualPour + 0.001);
+                    } else {
+                        // Splat splash on table or floor
+                        if (Math.random() < 0.35) {
+                            let col = this.getLiquidColor();
+                            let hex = new THREE.Color(col.r, col.g, col.b).getHexString();
+                            let splatVel = new THREE.Vector3((Math.random() - 0.5) * 0.12, Math.random() * 0.08, (Math.random() - 0.5) * 0.12);
+                            spawnParticle('spill', landPos.clone().add(new THREE.Vector3(0, 0.005, 0)), splatVel, `#${hex}`, `#${hex}`, 500, 0.01);
+                        }
+                    }
+                }
+            }
+        });
+
+
+        // ==========================================
+        // 5. STIRRING ROD DILUTION COMPONENT
+        // ==========================================
+        AFRAME.registerComponent('stirring-rod', {
+            tick: function () {
+                let rodTip = new THREE.Vector3(0, -0.13, 0).applyMatrix4(this.el.object3D.matrixWorld);
+
+                let glassEls = document.querySelectorAll('[glassware]');
+                glassEls.forEach(el => {
+                    let gPos = new THREE.Vector3();
+                    el.object3D.getWorldPosition(gPos);
+                    let dist = rodTip.distanceTo(gPos.clone().add(new THREE.Vector3(0, 0.04, 0)));
+                    if (dist < 0.12) {
+                        let gc = el.glasswareComponent;
+                        if (gc) {
+                            gc.reactionSpeedMultiplier = 3.0; // stir accelerates reaction
+
+                            if (Math.random() < 0.25) {
+                                let col = gc.getLiquidColor();
+                                let hex = new THREE.Color(col.r, col.g, col.b).getHexString();
+                                spawnParticle('bubble', rodTip.clone(), new THREE.Vector3((Math.random() - 0.5) * 0.05, 0.08, (Math.random() - 0.5) * 0.05), `#${hex}`, '#ffffff', 600, 0.015);
+                            }
+                            checkStepTrigger('dilution');
+                        }
+                    }
+                });
+            }
+        });
+
+
+        // ==========================================
+        // 6. PIPETTE / DROPPER COMPONENT
+        // ==========================================
+        AFRAME.registerComponent('pipette', {
+            schema: {
+                capacity: { type: 'number', default: 10 }
+            },
+
+            init: function () {
+                this.contents = {};
+                this.heldVol = 0.0;
+                this.liquidMesh = this.el.querySelector('.pipette-liquid');
+                this.el.isPipette = true;
+
+                let self = this;
+
+                // Desktop Space triggers suction/dispense
+                window.addEventListener('keydown', (e) => {
+                    if (e.code === 'Space' && currentGrabbed === self.el) {
+                        self.triggerTransfer();
+                    }
+                });
+
+                // VR triggers
+                this.el.addEventListener('triggerdown', () => self.triggerTransfer());
+                this.el.addEventListener('abuttondown', () => self.triggerTransfer());
+            },
+
+            triggerTransfer: function () {
+                let tipPos = new THREE.Vector3(0, -0.1, 0).applyMatrix4(this.el.object3D.matrixWorld);
+
+                // Proximity check for a beaker below tip
+                let targetGC = null;
+                let glassEls = document.querySelectorAll('[glassware]');
+                glassEls.forEach(el => {
+                    let gPos = new THREE.Vector3();
+                    el.object3D.getWorldPosition(gPos);
+                    let dist = tipPos.distanceTo(gPos.clone().add(new THREE.Vector3(0, 0.04, 0)));
+                    if (dist < 0.12) {
+                        targetGC = el.glasswareComponent;
+                    }
+                });
+
+                if (this.heldVol > 0.01) {
+                    // Dispense
+                    if (targetGC) {
+                        for (let id in this.contents) {
+                            targetGC.addChemical(id, this.contents[id]);
+                        }
+                        AudioSynth.playBubbleSound(tipPos, 0.4);
+                    } else {
+                        // Spills on floor
+                        AudioSynth.playPourSound(tipPos, 0.2);
+                    }
+                    this.contents = {};
+                    this.heldVol = 0;
+                } else {
+                    // Suck up
+                    if (targetGC && targetGC.getTotalVolume() > 0.5) {
+                        let amount = Math.min(this.data.capacity, targetGC.getTotalVolume());
+                        let total = targetGC.getTotalVolume();
+
+                        for (let id in targetGC.contents) {
+                            let frac = targetGC.contents[id] / total;
+                            this.contents[id] = amount * frac;
+                            if (!targetGC.data.isReagent) {
+                                targetGC.contents[id] -= amount * frac;
+                            }
+                        }
+                        this.heldVol = amount;
+                        AudioSynth.playBubbleSound(tipPos, 0.4);
+                    }
+                }
+
+                this.updateVisuals();
+            },
+
+            updateVisuals: function () {
+                if (this.liquidMesh) {
+                    if (this.heldVol > 0.05) {
+                        this.liquidMesh.setAttribute('visible', true);
+
+                        let r = 0, g = 0, b = 0, a = 0;
+                        for (let id in this.contents) {
+                            let vol = this.contents[id];
+                            let info = CHEMICALS[id] || { color: '#ffffff', opacity: 0.5 };
+                            let c = new THREE.Color(info.color);
+                            r += c.r * vol;
+                            g += c.g * vol;
+                            b += c.b * vol;
+                            a += info.opacity * vol;
+                        }
+                        r /= this.heldVol;
+                        g /= this.heldVol;
+                        b /= this.heldVol;
+                        a /= this.heldVol;
+
+                        let hex = new THREE.Color(r, g, b).getHexString();
+                        this.liquidMesh.setAttribute('material', `shader: flat; transparent: true; opacity: ${a}; color: #${hex}`);
+                        this.liquidMesh.object3D.scale.set(1, this.heldVol / this.data.capacity, 1);
+                    } else {
+                        this.liquidMesh.setAttribute('visible', false);
+                    }
+                }
+            }
+        });
+
+
+        // ==========================================
+        // 7. FAUCET WATER FLOW VALVE
+        // ==========================================
+        AFRAME.registerComponent('valve', {
+            init: function () {
+                this.isOpen = false;
+                this.tapPos = new THREE.Vector3(0.85, 1.05, -1.18);
+                this.el.classList.add('clickable');
+
+                let self = this;
+                this.el.addEventListener('click', () => {
+                    self.isOpen = !self.isOpen;
+                    self.el.object3D.rotation.y += self.isOpen ? Math.PI / 2 : -Math.PI / 2;
+                    AudioSynth.playClink(self.tapPos);
+                });
+            },
+
+            tick: function (time, timeDelta) {
+                if (!this.isOpen) return;
+
+                let dt = timeDelta / 1000;
+                if (dt > 0.08) dt = 0.08;
+
+                // Spawn faucet water particles
+                if (Math.random() < 0.7) {
+                    let offsetPos = this.tapPos.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.01, 0, (Math.random() - 0.5) * 0.01));
+                    spawnParticle('spill', offsetPos, new THREE.Vector3(0, -0.6, 0), '#66ccff', '#e6f7ff', 900, 0.012);
+                }
+
+                AudioSynth.playPourSound(this.tapPos, 0.35);
+
+                // Check container directly below faucet tap
+                let ray = new THREE.Raycaster(this.tapPos, new THREE.Vector3(0, -1, 0));
+                let interactables = Array.from(document.querySelectorAll('[glassware]'));
+                let objects3D = interactables.map(el => el.object3D).filter(obj => obj);
+
+                let hits = ray.intersectObjects(objects3D, true);
+                if (hits.length > 0) {
+                    let parent = hits[0].object;
+                    while (parent && !parent.el) parent = parent.parent;
+                    if (parent && parent.el.isGlassware) {
+                        let gc = parent.el.glasswareComponent;
+                        gc.addChemical('water', 16.0 * dt); // fill water
+
+                        if (Math.random() < 0.2) {
+                            AudioSynth.playBubbleSound(hits[0].point, 0.3);
+                        }
+                    }
+                } else {
+                    // Splat in the sink
+                    if (Math.random() < 0.3) {
+                        let sinkPos = new THREE.Vector3(0.85, 0.56, -1.18);
+                        let splatVel = new THREE.Vector3((Math.random() - 0.5) * 0.15, Math.random() * 0.06, (Math.random() - 0.5) * 0.15);
+                        spawnParticle('spill', sinkPos, splatVel, '#66ccff', '#e6f7ff', 450, 0.01);
+                    }
+                }
+            }
+        });
+
+
+        // ==========================================
+        // 8. INTERACTION GRAB & ROTATION SYSTEM
+        // ==========================================
+        let currentGrabbed = null;
+        let desktopGrabDistance = 1.0;
+        let rotationZ = 0; // for desktop tilting
+
+        // Keyboard tracking for tilt keys (Q / E)
+        const keysPressed = {};
+        window.addEventListener('keydown', (e) => {
+            keysPressed[e.code] = true;
+            if (e.code === 'KeyF') {
+                dropHeldItem();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            keysPressed[e.code] = false;
+        });
+
+        // Mouse click triggers grabbing on desktop
+        window.addEventListener('mousedown', (e) => {
+            // Only handle left click on background to drop
+            if (e.button === 0 && currentGrabbed) {
+                let cursor = document.getElementById('desktop-cursor');
+                if (cursor && cursor.components.raycaster) {
+                    let hit = cursor.components.raycaster.intersectedEl;
+                    if (!hit || !hit.classList.contains('clickable')) {
+                        // Clicked empty space: drop item
+                        dropHeldItem();
+                    }
+                }
+            }
+        });
+
+        // Mouse scroll changes grab distance
+        window.addEventListener('wheel', (e) => {
+            if (currentGrabbed) {
+                desktopGrabDistance += e.deltaY * -0.0018;
+                desktopGrabDistance = Math.max(0.6, Math.min(desktopGrabDistance, 1.8));
+            }
+        });
+
+        // Listen for raycaster clicks on grabbable items
+        sceneEl.addEventListener('click', (e) => {
+            let clicked = e.target;
+            if (clicked && clicked.classList.contains('grabbable') && !currentGrabbed) {
+                grabItem(clicked);
+            }
+        });
+
+        function grabItem(el) {
+            currentGrabbed = el;
+            desktopGrabDistance = 1.0;
+            rotationZ = 0;
+
+            let wPos = new THREE.Vector3();
+            el.object3D.getWorldPosition(wPos);
+            AudioSynth.playClink(wPos);
+        }
+
+        function dropHeldItem() {
+            if (!currentGrabbed) return;
+            snapToSurface(currentGrabbed);
+            currentGrabbed = null;
+        }
+
+        // Snap released glassware upright on table, shelf, sink, or floor
+        function snapToSurface(el) {
+            let pos = el.object3D.position;
+            let rot = el.object3D.rotation;
+
+            // Reset tilt rotations to stand upright
+            rot.x = 0;
+            rot.z = 0;
+
+            let halfHeight = 0.09;
+            if (el.id === 'measuring-cylinder') halfHeight = 0.14;
+            if (el.id === 'stirring-rod') halfHeight = 0.13;
+            if (el.id === 'pipette') halfHeight = 0.1;
+            if (el.id === 'dropper') halfHeight = 0.06;
+            if (el.id === 'testtube') halfHeight = 0.08;
+
+            // 1. Table Bound Snap (X: -1.15 to 1.15, Z: -1.65 to -0.85)
+            if (pos.x > -1.15 && pos.x < 1.15 && pos.z > -1.65 && pos.z < -0.85) {
+                pos.y = 0.8 + halfHeight;
+                AudioSynth.playClink(pos);
+                return;
+            }
+
+            // 2. Sink Recess Snap (X: 0.6 to 1.1, Z: -1.45 to -0.95)
+            if (pos.x > 0.6 && pos.x < 1.1 && pos.z > -1.45 && pos.z < -0.95) {
+                pos.y = 0.56 + halfHeight;
+                AudioSynth.playClink(pos);
+                return;
+            }
+
+            // 3. Shelves Snap (Shelf 1 at Y=1.3, Shelf 2 at Y=1.6, Z: -1.95 to -1.65)
+            if (pos.x > -0.95 && pos.x < 0.95 && pos.z > -1.95 && pos.z < -1.6) {
+                if (Math.abs(pos.y - 1.6) < Math.abs(pos.y - 1.3)) {
+                    pos.y = 1.6 + halfHeight;
+                } else {
+                    pos.y = 1.3 + halfHeight;
+                }
+                AudioSynth.playClink(pos);
+                return;
+            }
+
+            // 4. Waste Disposal Bin Snap
+            let dX = pos.x - (-0.95);
+            let dZ = pos.z - (-0.6);
+            let binDist = Math.sqrt(dX * dX + dZ * dZ);
+            if (binDist < 0.28) {
+                pos.x = -0.95;
+                pos.z = -0.6;
+                pos.y = 0.6 + halfHeight;
+
+                // Empty contents completely
+                let gc = el.glasswareComponent;
+                if (gc) gc.clearContents();
+
+                let pip = el.components['pipette'];
+                if (pip) {
+                    pip.contents = {};
+                    pip.heldVol = 0;
+                    pip.updateVisuals();
+                }
+
+                AudioSynth.playClink(pos);
+                return;
+            }
+
+            // 5. Floor fallback
+            if (pos.y < 0.8) {
+                pos.y = 0.0 + halfHeight;
+                AudioSynth.playClink(pos);
+            }
+        }
+
+        // VR Controllers grab logic
+        AFRAME.registerComponent('vr-grabber', {
+            schema: {
+                hand: { type: 'string', default: 'right' }
+            },
+
+            init: function () {
+                this.heldEl = null;
+                this.targetEl = null;
+
+                let self = this;
+                this.el.addEventListener('gripdown', () => self.tryGrab());
+                this.el.addEventListener('triggerdown', () => self.tryGrab());
+                this.el.addEventListener('gripup', () => self.release());
+                this.el.addEventListener('triggerup', () => self.release());
+
+                this.el.addEventListener('raycaster-intersection', (evt) => {
+                    self.targetEl = evt.detail.els[0];
+                });
+                this.el.addEventListener('raycaster-intersection-cleared', () => {
+                    self.targetEl = null;
+                });
+            },
+
+            tryGrab: function () {
+                if (this.heldEl || currentGrabbed) return;
+
+                let target = this.targetEl;
+
+                // Proximity search fallback
+                if (!target) {
+                    let handPos = new THREE.Vector3();
+                    this.el.object3D.getWorldPosition(handPos);
+
+                    let grabbables = document.querySelectorAll('.grabbable');
+                    let closestDist = 0.22;
+                    grabbables.forEach(el => {
+                        let gPos = new THREE.Vector3();
+                        el.object3D.getWorldPosition(gPos);
+                        let dist = handPos.distanceTo(gPos);
+                        if (dist < closestDist) {
+                            closestDist = dist;
+                            target = el;
+                        }
+                    });
+                }
+
+                if (target && target.classList.contains('grabbable')) {
+                    this.heldEl = target;
+                    currentGrabbed = target; // lock
+
+                    let wPos = new THREE.Vector3();
+                    target.object3D.getWorldPosition(wPos);
+                    AudioSynth.playClink(wPos);
+                }
+            },
+
+            release: function () {
+                if (!this.heldEl) return;
+                snapToSurface(this.heldEl);
+                this.heldEl = null;
+                currentGrabbed = null;
+            },
+
+            tick: function () {
+                if (!this.heldEl) return;
+
+                // Sync held object directly with controller position & rotation
+                let handPos = new THREE.Vector3();
+                this.el.object3D.getWorldPosition(handPos);
+
+                let handQuat = new THREE.Quaternion();
+                this.el.object3D.getWorldQuaternion(handQuat);
+
+                // Small forward displacement offset to sit nicely in virtual hand
+                let displacement = new THREE.Vector3(0, 0, -0.08).applyQuaternion(handQuat);
+
+                this.heldEl.object3D.position.copy(handPos).add(displacement);
+                this.heldEl.object3D.quaternion.copy(handQuat);
+            }
+        });
+
+
+        // ==========================================
+        // 9. DYNAMIC WHITEBOARD HUD PANEL UPDATES
+        // ==========================================
+        let currentExperiment = 'neutralization';
+
+        const TUTORIALS = {
+            neutralization: {
+                title: "1. Acid-Base Neutralization",
+                steps: [
+                    "Grab HCl (Acid) &amp; NaOH (Base) bottles.",
+                    "Pour HCl into the empty Beaker.",
+                    "Pour NaOH into the same Beaker.",
+                    "Neutralization will boil + steam (pH = 7)."
+                ]
+            },
+            volcano: {
+                title: "2. Baking Soda + Vinegar",
+                steps: [
+                    "Grab Vinegar &amp; NaHCO3 Baking Soda.",
+                    "Pour Vinegar into empty Flask.",
+                    "Pour NaHCO3 into the Flask.",
+                    "Watch foam bubbling overflow (or explode!)."
+                ]
+            },
+            decomposition: {
+                title: "3. Peroxide Decomposition",
+                steps: [
+                    "Grab H2O2 (Peroxide) &amp; KMnO4.",
+                    "Pour H2O2 into empty Test Tube.",
+                    "Dispense a splash of purple KMnO4 catalyst.",
+                    "Extreme heat steam plume shoots up!"
+                ]
+            },
+            dilution: {
+                title: "4. Permanganate Dilution",
+                steps: [
+                    "Pour purple KMnO4 into empty Beaker.",
+                    "Pour Water (H2O) bottle / Tap flow.",
+                    "Stir with glass rod to blend colors.",
+                    "Purple fades beautifully as solution dilutes."
+                ]
+            }
+        };
+
+        const progressTicks = {
+            neutralization: [false, false, false, false],
+            volcano: [false, false, false, false],
+            decomposition: [false, false, false, false],
+            dilution: [false, false, false, false]
+        };
+
+        function checkStepTrigger(type) {
+            let ticks = progressTicks[type];
+
+            if (type === 'neutralization') {
+                if (currentGrabbed && (currentGrabbed.id === 'bottle-hcl' || currentGrabbed.id === 'bottle-naoh')) {
+                    ticks[0] = true;
+                }
+                let beaker = document.getElementById('beaker');
+                if (beaker && beaker.glasswareComponent) {
+                    let gc = beaker.glasswareComponent;
+                    if (gc.contents.hcl > 2) ticks[1] = true;
+                    if (ticks[1] && gc.contents.naoh > 2) ticks[2] = true;
+                    if (ticks[2] && gc.temperature > 55) ticks[3] = true;
+                }
+            } else if (type === 'volcano') {
+                if (currentGrabbed && (currentGrabbed.id === 'bottle-vinegar' || currentGrabbed.id === 'beaker-baking-soda')) {
+                    ticks[0] = true;
+                }
+                let flask = document.getElementById('flask');
+                if (flask && flask.glasswareComponent) {
+                    let gc = flask.glasswareComponent;
+                    if (gc.contents.vinegar > 2) ticks[1] = true;
+                    if (ticks[1] && gc.contents.baking_soda > 2) ticks[2] = true;
+                    if (ticks[2] && gc.foamPressure > 1.2) ticks[3] = true;
+                }
+            } else if (type === 'decomposition') {
+                if (currentGrabbed && (currentGrabbed.id === 'bottle-h2o2' || currentGrabbed.id === 'bottle-kmno4')) {
+                    ticks[0] = true;
+                }
+                let tt = document.getElementById('testtube');
+                if (tt && tt.glasswareComponent) {
+                    let gc = tt.glasswareComponent;
+                    if (gc.contents.h2o2 > 1.5) ticks[1] = true;
+                    if (ticks[1] && gc.contents.kmno4 > 0.2) ticks[2] = true;
+                    if (ticks[2] && gc.temperature > 65) ticks[3] = true;
+                }
+            } else if (type === 'dilution') {
+                let beaker = document.getElementById('beaker');
+                if (beaker && beaker.glasswareComponent) {
+                    let gc = beaker.glasswareComponent;
+                    if (gc.contents.kmno4 > 2) ticks[0] = true;
+                    if (ticks[0] && gc.contents.water > 5) ticks[1] = true;
+                    if (ticks[1] && gc.reactionSpeedMultiplier > 1.5) ticks[2] = true; // stirred
+                    if (ticks[2] && gc.contents.water > 20 && (gc.contents.kmno4 / gc.getTotalVolume()) < 0.3) {
+                        ticks[3] = true;
+                    }
+                }
+            }
+        }
+
+        function updateWhiteboardHUD() {
+            // Find pointed target (from raycaster) or currently held item
+            let targetEl = currentGrabbed;
+            if (!targetEl) {
+                let cursor = document.getElementById('desktop-cursor');
+                if (cursor && cursor.components.raycaster) {
+                    let intersected = cursor.components.raycaster.intersectedEl;
+                    if (intersected && intersected.classList.contains('grabbable')) {
+                        targetEl = intersected;
+                    }
+                }
+            }
+
+            // Screen left: Analyzer HUD
+            let titleEl = document.getElementById('hud-title');
+            let contentEl = document.getElementById('hud-contents');
+            let tempEl = document.getElementById('hud-temp');
+            let phEl = document.getElementById('hud-ph');
+
+            if (targetEl && targetEl.isGlassware) {
+                let gc = targetEl.glasswareComponent;
+                let cleanName = targetEl.id.toUpperCase().replace('-', ' ');
+                titleEl.setAttribute('text', { value: cleanName, color: '#33ccff', width: 2.2 });
+
+                let vol = gc.getTotalVolume();
+                let txt = '';
+                if (vol <= 0.05) {
+                    txt = 'Contents: EMPTY\nVolume: 0 mL';
+                } else {
+                    txt = `Total Volume: ${Math.round(vol)} mL\n\nComposition:\n`;
+                    for (let id in gc.contents) {
+                        let chemVol = gc.contents[id];
+                        if (chemVol > 0.1) {
+                            let pct = Math.round((chemVol / vol) * 100);
+                            let full = CHEMICALS[id] ? CHEMICALS[id].name : id;
+                            txt += `- ${full.split(' ')[0]}: ${Math.round(chemVol)} mL (${pct}%)\n`;
+                        }
+                    }
+                }
+                contentEl.setAttribute('text', { value: txt, color: '#ffffff', width: 1.8 });
+
+                tempEl.setAttribute('text', {
+                    value: `Temperature: ${gc.temperature.toFixed(1)} oC`,
+                    color: gc.temperature > 50 ? '#ff4d4d' : '#80ff80',
+                    width: 1.8
+                });
+
+                // Blend pH values
+                let phVal = 7.0;
+                if (vol > 0.05) {
+                    let sum = 0;
+                    for (let id in gc.contents) {
+                        let chemVol = gc.contents[id];
+                        let chemPh = CHEMICALS[id] ? CHEMICALS[id].ph : 7.0;
+                        sum += chemPh * chemVol;
+                    }
+                    phVal = sum / vol;
+                }
+                phEl.setAttribute('text', {
+                    value: `Solution pH: ${phVal.toFixed(2)}`,
+                    color: phVal < 5 ? '#ff6666' : (phVal > 9 ? '#d966ff' : '#80ff80'),
+                    width: 1.8
+                });
+            } else {
+                titleEl.setAttribute('text', { value: 'CHEMICAL ANALYZER HUD', color: '#ffcc00', width: 2.2 });
+                contentEl.setAttribute('text', { value: 'Point at or hold any container\nto analyze its chemical contents,\ntemperature, and pH levels.', color: '#cccccc', width: 1.8 });
+                tempEl.setAttribute('text', { value: 'Temperature: -- oC', color: '#cccccc', width: 1.8 });
+                phEl.setAttribute('text', { value: 'Solution pH: --', color: '#cccccc', width: 1.8 });
+            }
+
+            // Screen right: Tutorial guide
+            let guideEl = document.getElementById('hud-guide');
+            let data = TUTORIALS[currentExperiment];
+            let ticks = progressTicks[currentExperiment];
+
+            let guideText = `${data.title.toUpperCase()}\n\n`;
+            data.steps.forEach((step, idx) => {
+                let checkbox = ticks[idx] ? '[X]' : '[ ]';
+                guideText += `${checkbox} ${step}\n`;
+            });
+            guideEl.setAttribute('text', { value: guideText, color: '#ffffff', width: 1.8 });
+        }
+
+
+        // ==========================================
+        // 10. TABLE CONSOLE UI BUTTON COMPONENT
+        // ==========================================
+        AFRAME.registerComponent('button-interactive', {
+            schema: {
+                exp: { type: 'string', default: 'neutralization' }
+            },
+
+            init: function () {
+                this.el.classList.add('clickable');
+                let self = this;
+
+                this.el.addEventListener('mouseenter', () => {
+                    self.el.setAttribute('scale', '1.1 1.1 1.1');
+                });
+                this.el.addEventListener('mouseleave', () => {
+                    self.el.setAttribute('scale', '1.0 1.0 1.0');
+                });
+
+                this.el.addEventListener('click', () => {
+                    let wPos = new THREE.Vector3();
+                    self.el.object3D.getWorldPosition(wPos);
+                    AudioSynth.playClink(wPos);
+
+                    // Flash feedback animation
+                    let original = self.el.getAttribute('color');
+                    self.el.setAttribute('color', '#ffffff');
+                    setTimeout(() => {
+                        self.el.setAttribute('color', original);
+                    }, 140);
+
+                    // Handle triggers
+                    if (self.data.exp === 'reset') {
+                        resetLab();
+                    } else if (self.data.exp === 'spawn') {
+                        spawnChemicals();
+                    } else {
+                        currentExperiment = self.data.exp;
+                    }
+                });
+            }
+        });
+
+        function resetLab() {
+            let defaultGlass = {
+                'beaker': { pos: '-0.3 0.9 -1.1', rot: '0 0 0' },
+                'flask': { pos: '0.0 0.9 -1.1', rot: '0 0 0' },
+                'testtube': { pos: '0.3 0.9 -1.05', rot: '0 0 0' },
+                'measuring-cylinder': { pos: '-0.55 0.95 -1.1', rot: '0 0 0' },
+                'pipette': { pos: '-0.2 0.82 -0.95', rot: '0 45 90' },
+                'dropper': { pos: '0.1 0.82 -0.95', rot: '0 -45 90' },
+                'stirring-rod': { pos: '0.3 0.82 -0.9', rot: '0 0 90' }
+            };
+
+            for (let id in defaultGlass) {
+                let el = document.getElementById(id);
+                if (el) {
+                    let partsP = defaultGlass[id].pos.split(' ').map(Number);
+                    let partsR = defaultGlass[id].rot.split(' ').map(Number);
+
+                    el.object3D.position.set(partsP[0], partsP[1], partsP[2]);
+                    el.object3D.rotation.set(
+                        partsR[0] * Math.PI / 180,
+                        partsR[1] * Math.PI / 180,
+                        partsR[2] * Math.PI / 180
+                    );
+
+                    let gc = el.glasswareComponent;
+                    if (gc) gc.clearContents();
+
+                    let pip = el.components['pipette'];
+                    if (pip) {
+                        pip.contents = {};
+                        pip.heldVol = 0;
+                        pip.updateVisuals();
+                    }
+                }
+            }
+
+            spawnChemicals();
+
+            // Clear checkboxes
+            for (let k in progressTicks) {
+                progressTicks[k] = [false, false, false, false];
+            }
+        }
+
+        function spawnChemicals() {
+            let defaultChems = {
+                'bottle-water': { chem: 'water', pos: '-0.75 1.4 -1.75', vol: 200 },
+                'bottle-hcl': { chem: 'hcl', pos: '-0.5 1.4 -1.75', vol: 150 },
+                'bottle-naoh': { chem: 'naoh', pos: '-0.25 1.4 -1.75', vol: 150 },
+                'bottle-h2o2': { chem: 'h2o2', pos: '0.0 1.4 -1.75', vol: 150 },
+                'bottle-kmno4': { chem: 'kmno4', pos: '0.25 1.4 -1.75', vol: 150 },
+                'bottle-vinegar': { chem: 'vinegar', pos: '0.5 1.4 -1.75', vol: 150 },
+                'beaker-baking-soda': { chem: 'baking_soda', pos: '0.75 1.4 -1.75', vol: 150 }
+            };
+
+            for (let id in defaultChems) {
+                let el = document.getElementById(id);
+                if (el) {
+                    let partsP = defaultChems[id].pos.split(' ').map(Number);
+                    el.object3D.position.set(partsP[0], partsP[1], partsP[2]);
+                    el.object3D.rotation.set(0, 0, 0);
+
+                    let gc = el.glasswareComponent;
+                    if (gc) {
+                        gc.clearContents();
+                        gc.addChemical(defaultChems[id].chem, defaultChems[id].vol);
+                    }
+                }
+            }
+        }
+
+
+        // ==========================================
+        // 11. MAIN INIT & SCENE FRAME TICK LOOP
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            initParticlePool();
+            resetLab();
+
+            // Run regular interval ticks to check tutorials & HUD stats
+            setInterval(() => {
+                // Monitor active grabs for steps triggers
+                if (currentExperiment) {
+                    checkStepTrigger(currentExperiment);
+                }
+                updateWhiteboardHUD();
+            }, 100);
+        });
+
+        // Global Scene tick for desktop drag updates and pour line cleanup
+        sceneEl.addEventListener('tick', (evt) => {
+            let dt = (evt.detail.timeDelta || 16) / 1000;
+            if (dt > 0.08) dt = 0.08;
+
+            // 1. Process Desktop drag carrying position
+            if (currentGrabbed && !currentGrabbed.components['vr-grabber'] && !currentGrabbed.parentEl.components['vr-grabber']) {
+                let cam = document.getElementById('camera');
+
+                // Calculate carrying position in front of camera
+                let camPos = new THREE.Vector3();
+                cam.object3D.getWorldPosition(camPos);
+
+                let camDir = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.object3D.quaternion);
+                let targetPos = camPos.clone().addScaledVector(camDir, desktopGrabDistance);
+
+                // Keyboard keys Q & E tilt control
+                if (keysPressed['KeyQ']) {
+                    rotationZ += 45 * dt; // tilt left
+                } else if (keysPressed['KeyE']) {
+                    rotationZ -= 45 * dt; // tilt right
+                } else {
+                    rotationZ += (0 - rotationZ) * 6 * dt; // return to upright
+                }
+                rotationZ = Math.max(-95, Math.min(rotationZ, 95));
+
+                currentGrabbed.object3D.position.copy(targetPos);
+
+                // Set rotation relative to camera rotation + local Z tilt
+                currentGrabbed.object3D.quaternion.copy(cam.object3D.quaternion);
+                currentGrabbed.object3D.rotateZ(rotationZ * Math.PI / 180);
+            }
+
+            // 2. Clear pour-stream display cylinder if nothing is tilted and pouring
+            let streamEl = document.getElementById('pour-stream');
+            if (streamEl) {
+                let activePour = false;
+                document.querySelectorAll('[glassware]').forEach(el => {
+                    let localUp = new THREE.Vector3(0, 1, 0).applyQuaternion(el.object3D.quaternion);
+                    let deg = localUp.angleTo(new THREE.Vector3(0, 1, 0)) * (180 / Math.PI);
+                    if (deg > 60 && el.glasswareComponent && el.glasswareComponent.getTotalVolume() > 0) {
+                        activePour = true;
+                    }
+                });
+                if (!activePour) {
+                    streamEl.setAttribute('visible', false);
+                }
+            }
+        });
+    </script>
+</body>
+
+</html>
